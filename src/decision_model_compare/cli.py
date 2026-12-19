@@ -20,6 +20,7 @@ from .providers import (
     MockDecisionProvider,
     OpenAIDecisionProvider,
 )
+from .report import write_html_report
 
 DEFAULT_DATASET = Path("datasets/sample_cases.json")
 
@@ -80,7 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--dataset",
         type=Path,
         default=DEFAULT_DATASET,
-        help="Path to JSON dataset of test cases (default: datasets/sample_cases.json).",
+        help="Path to JSON dataset of text or image test cases (default: datasets/sample_cases.json).",
     )
     parser.add_argument(
         "--providers",
@@ -100,6 +101,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="OpenAI Decisions model ID (default: OPENAI_DECISION_MODEL env or gpt-6-luna).",
     )
     parser.add_argument(
+        "--image-resolution",
+        choices=["low", "medium", "high", "ultra_high"],
+        default=None,
+        help="Optional Gemini image media resolution.",
+    )
+    parser.add_argument(
+        "--image-detail",
+        choices=["low", "high", "auto", "original"],
+        default=None,
+        help="Optional OpenAI input_image detail level.",
+    )
+    parser.add_argument(
         "--cases",
         nargs="+",
         default=None,
@@ -115,6 +128,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Optional path to save full JSON benchmark report (e.g. results/latest.json).",
+    )
+    parser.add_argument(
+        "--html",
+        type=Path,
+        default=None,
+        help="Optional path to save a self-contained visual HTML report (e.g. results/report.html).",
     )
     return parser
 
@@ -142,19 +161,43 @@ def _resolve_providers(
 
     if requested is None:
         if gemini_key:
-            providers.append(GeminiDecisionProvider(api_key=gemini_key, model=gemini_model))
+            providers.append(
+                GeminiDecisionProvider(
+                    api_key=gemini_key,
+                    model=gemini_model,
+                    image_resolution=args.image_resolution,
+                )
+            )
         if openai_key:
-            providers.append(OpenAIDecisionProvider(api_key=openai_key, model=openai_model))
+            providers.append(
+                OpenAIDecisionProvider(
+                    api_key=openai_key,
+                    model=openai_model,
+                    image_detail=args.image_detail,
+                )
+            )
     else:
         for p in requested:
             if p == "gemini":
                 if not gemini_key:
                     raise SystemExit("Missing GEMINI_API_KEY in environment or .env file.")
-                providers.append(GeminiDecisionProvider(api_key=gemini_key, model=gemini_model))
+                providers.append(
+                    GeminiDecisionProvider(
+                        api_key=gemini_key,
+                        model=gemini_model,
+                        image_resolution=args.image_resolution,
+                    )
+                )
             elif p == "openai":
                 if not openai_key:
                     raise SystemExit("Missing OPENAI_API_KEY in environment or .env file.")
-                providers.append(OpenAIDecisionProvider(api_key=openai_key, model=openai_model))
+                providers.append(
+                    OpenAIDecisionProvider(
+                        api_key=openai_key,
+                        model=openai_model,
+                        image_detail=args.image_detail,
+                    )
+                )
 
     if not providers:
         console.print(
@@ -177,6 +220,7 @@ def run_benchmark(
     providers: list[DecisionProvider],
     console: Console,
     save_path: Path | None = None,
+    html_path: Path | None = None,
 ) -> dict[str, Any]:
     results: dict[str, dict[str, CaseResult]] = {p.name: {} for p in providers}
 
@@ -188,7 +232,6 @@ def run_benchmark(
     provider_names = [p.name for p in providers]
     has_both = "gemini" in results and "openai" in results
 
-    # 1. Per-question comparison table
     detail_table = Table(
         title="Side-by-Side Decision Results",
         show_lines=True,
@@ -226,7 +269,18 @@ def run_benchmark(
     console.print()
     console.print(detail_table)
 
-    # 2. Aggregate metrics summary table
+    # Surface full unique API errors concisely if any occurred
+    unique_errors: list[str] = []
+    seen_errs: set[tuple[str, str]] = set()
+    for p in providers:
+        for cres in results[p.name].values():
+            if cres.error and (p.name, cres.error) not in seen_errs:
+                seen_errs.add((p.name, cres.error))
+                unique_errors.append(f"[bold]{p.name}[/bold]: {cres.error}")
+    if unique_errors:
+        console.print()
+        console.print(Panel("\n".join(unique_errors), title="API Errors", border_style="red"))
+
     metrics_by_provider = {
         p.name: compute_provider_metrics(p.name, p.model, cases, results[p.name])
         for p in providers
@@ -265,8 +319,9 @@ def run_benchmark(
     console.print()
     console.print(summary_table)
 
+    timestamp_utc = datetime.now(timezone.utc).isoformat()
     report: dict[str, Any] = {
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": timestamp_utc,
         "cases": [c.id for c in cases],
         "summary": {k: v.to_dict() for k, v in metrics_by_provider.items()},
         "results": {
@@ -279,6 +334,17 @@ def run_benchmark(
         save_path.parent.mkdir(parents=True, exist_ok=True)
         save_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
         console.print(f"\n[green]Saved JSON report to[/green] {save_path}")
+
+    if html_path is not None:
+        write_html_report(
+            out_path=html_path,
+            cases=cases,
+            provider_names=provider_names,
+            metrics_by_provider=metrics_by_provider,
+            results=results,
+            timestamp_utc=timestamp_utc,
+        )
+        console.print(f"[green]Saved visual HTML report to[/green] {html_path}")
 
     return report
 
@@ -300,5 +366,5 @@ def main(argv: list[str] | None = None) -> int:
     if not providers:
         return 0
 
-    run_benchmark(cases, providers, console, save_path=args.save)
+    run_benchmark(cases, providers, console, save_path=args.save, html_path=args.html)
     return 0

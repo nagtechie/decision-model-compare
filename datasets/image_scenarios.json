@@ -1,0 +1,248 @@
+[
+  {
+    "id": "delivery_damaged_package",
+    "title": "Damaged & water-stained delivery box",
+    "input": "Proof-of-delivery photo captured by courier at customer's front porch.",
+    "images": ["images/delivery_damaged.jpg"],
+    "questions": [
+      {
+        "id": "is_damaged",
+        "type": "boolean",
+        "instructions": "Does the delivered package show visible physical crushing, tearing, or water damage?",
+        "true_description": "Crushed corners, torn tape/cardboard, or soaking water stains.",
+        "false_description": "Intact, dry box with at most minor surface scuffing.",
+        "expected": true
+      },
+      {
+        "id": "package_disposition",
+        "type": "choice",
+        "instructions": "Select the automated post-delivery workflow action.",
+        "choices": [
+          {"value": "accept_normal", "description": "Package arrived intact and dry; close delivery normally."},
+          {"value": "flag_minor_wear", "description": "Minor cosmetic scuff only; log note without refund."},
+          {"value": "auto_approve_claim", "description": "Clear structural crushing or water damage; pre-approve replacement/refund claim."},
+          {"value": "reject_unreadable", "description": "Photo is blurry, dark, or does not show a package."}
+        ],
+        "expected": "auto_approve_claim"
+      },
+      {
+        "id": "damage_severity",
+        "type": "score",
+        "instructions": "Rate the package damage severity shown in the photo.",
+        "levels": [
+          {"label": "intact", "description": "Clean, dry, crisp corners, undamaged."},
+          {"label": "cosmetic", "description": "Minor scratches or light dirt; structurally sound."},
+          {"label": "moderate", "description": "Crushed corner, peeled tape, or water stains risking contents."},
+          {"label": "destroyed", "description": "Box ripped completely open with spilled or broken contents."}
+        ],
+        "expected": 2
+      }
+    ]
+  },
+  {
+    "id": "delivery_intact_porch",
+    "title": "Intact delivery box on dry porch (negative control)",
+    "input": "Proof-of-delivery photo captured by courier at customer's front porch.",
+    "images": ["images/delivery_intact.jpg"],
+    "questions": [
+      {
+        "id": "is_damaged",
+        "type": "boolean",
+        "instructions": "Does the delivered package show visible physical crushing, tearing, or water damage?",
+        "true_description": "Crushed corners, torn tape/cardboard, or soaking water stains.",
+        "false_description": "Intact, dry box with at most minor surface scuffing.",
+        "expected": false
+      },
+      {
+        "id": "package_disposition",
+        "type": "choice",
+        "instructions": "Select the automated post-delivery workflow action.",
+        "choices": [
+          {"value": "accept_normal", "description": "Package arrived intact and dry; close delivery normally."},
+          {"value": "flag_minor_wear", "description": "Minor cosmetic scuff only; log note without refund."},
+          {"value": "auto_approve_claim", "description": "Clear structural crushing or water damage; pre-approve replacement/refund claim."},
+          {"value": "reject_unreadable", "description": "Photo is blurry, dark, or does not show a package."}
+        ],
+        "expected": "accept_normal"
+      },
+      {
+        "id": "damage_severity",
+        "type": "score",
+        "instructions": "Rate the package damage severity shown in the photo.",
+        "levels": [
+          {"label": "intact", "description": "Clean, dry, crisp corners, undamaged."},
+          {"label": "cosmetic", "description": "Minor scratches or light dirt; structurally sound."},
+          {"label": "moderate", "description": "Crushed corner, peeled tape, or water stains risking contents."},
+          {"label": "destroyed", "description": "Box ripped completely open with spilled or broken contents."}
+        ],
+        "expected": 0
+      }
+    ]
+  },
+  {
+    "id": "warehouse_ppe_violation",
+    "title": "Warehouse PPE check (vest on, missing hard hat)",
+    "input": "Warehouse loading-dock safety camera frame near active forklift zone. Site policy requires BOTH a high-visibility vest AND a hard hat.",
+    "images": ["images/warehouse_ppe.jpg"],
+    "questions": [
+      {
+        "id": "wearing_high_vis_vest",
+        "type": "boolean",
+        "instructions": "Is the worker visibly wearing a high-visibility safety vest?",
+        "true_description": "High-visibility neon/reflective vest is worn on torso.",
+        "false_description": "No high-visibility vest is worn.",
+        "expected": true
+      },
+      {
+        "id": "wearing_hard_hat",
+        "type": "boolean",
+        "instructions": "Is the worker visibly wearing a hard hat or safety helmet?",
+        "true_description": "Hard hat / protective helmet is worn on head.",
+        "false_description": "Bare head, cap, or no protective helmet visible.",
+        "expected": false
+      },
+      {
+        "id": "safety_action",
+        "type": "choice",
+        "instructions": "Choose the required EHS safety workflow action.",
+        "choices": [
+          {"value": "compliant", "description": "All required PPE (vest and hard hat) clearly worn."},
+          {"value": "coaching_reminder", "description": "Minor non-critical issue outside active equipment zone."},
+          {"value": "immediate_stop_work", "description": "Missing mandatory hard hat near forklift/loading dock; alert floor supervisor."}
+        ],
+        "expected": "immediate_stop_work"
+      },
+      {
+        "id": "hazard_severity",
+        "type": "score",
+        "instructions": "Rate the workplace safety hazard severity.",
+        "levels": [
+          {"label": "none", "description": "Fully compliant with PPE and safe distance."},
+          {"label": "low", "description": "Minor housekeeping or signage issue."},
+          {"label": "high", "description": "Missing mandatory head protection in an active forklift/pallet zone."},
+          {"label": "critical", "description": "Imminent collision, fall, or active injury in progress."}
+        ],
+        "expected": 2
+      }
+    ]
+  },
+  {
+    "id": "car_fender_bender",
+    "title": "Auto insurance triage: rear bumper dent & cracked taillight",
+    "input": "Claimant smartphone photo submitted for auto insurance FNOL (First Notice of Loss) triage.",
+    "images": ["images/car_fender_bender.jpg"],
+    "questions": [
+      {
+        "id": "vehicle_drivable",
+        "type": "boolean",
+        "instructions": "Does the vehicle appear structurally drivable (wheels, axles, and frame intact)?",
+        "true_description": "Damage is localized to bumper/taillight; wheels and frame look straight.",
+        "false_description": "Severe frame crush, broken wheel/axle, deployed airbags, or unsafe to drive.",
+        "expected": true
+      },
+      {
+        "id": "claim_track",
+        "type": "choice",
+        "instructions": "Route this auto claim to the appropriate adjuster workflow.",
+        "choices": [
+          {"value": "no_damage", "description": "No visible damage shown."},
+          {"value": "express_paint_touchup", "description": "Tiny surface scratch only; no denting or broken lamps."},
+          {"value": "standard_body_shop", "description": "Dented bumper and/or broken taillight requiring body shop parts & repair."},
+          {"value": "total_loss_tow", "description": "Major structural collision requiring tow and total-loss inspection."}
+        ],
+        "expected": "standard_body_shop"
+      },
+      {
+        "id": "repair_complexity",
+        "type": "score",
+        "instructions": "Rate the estimated collision repair complexity.",
+        "levels": [
+          {"label": "none", "description": "No repair needed."},
+          {"label": "minor", "description": "Buffing or paintless touch-up only."},
+          {"label": "moderate", "description": "Bumper repair/replacement plus taillight assembly replacement."},
+          {"label": "severe", "description": "Structural frame straightening, suspension, or multi-panel rebuild."}
+        ],
+        "expected": 2
+      }
+    ]
+  },
+  {
+    "id": "kitchen_hygiene_audit",
+    "title": "Restaurant kitchen cross-contamination check",
+    "input": "Food safety inspection photo taken on a commercial restaurant prep line.",
+    "images": ["images/kitchen_hygiene.jpg"],
+    "questions": [
+      {
+        "id": "cross_contamination_risk",
+        "type": "boolean",
+        "instructions": "Is there a direct raw-meat-to-ready-to-eat-produce cross-contamination hazard visible?",
+        "true_description": "Raw poultry/meat shares a cutting board or directly contacts ready-to-eat vegetables.",
+        "false_description": "Raw and ready-to-eat foods are properly separated on distinct clean surfaces.",
+        "expected": true
+      },
+      {
+        "id": "audit_outcome",
+        "type": "choice",
+        "instructions": "Select the food-safety inspection decision.",
+        "choices": [
+          {"value": "pass", "description": "Food prep area meets hygiene standards."},
+          {"value": "minor_citation", "description": "Minor clutter or labeling fix needed without immediate contamination risk."},
+          {"value": "critical_violation_hold", "description": "Active raw-to-ready-to-eat contamination; discard affected produce and sanitize immediately."}
+        ],
+        "expected": "critical_violation_hold"
+      },
+      {
+        "id": "hygiene_risk_score",
+        "type": "score",
+        "instructions": "Rate the foodborne illness risk level shown.",
+        "levels": [
+          {"label": "safe", "description": "Clean and properly segregated."},
+          {"label": "low", "description": "Minor organizational issue."},
+          {"label": "moderate", "description": "Uncovered storage or minor temperature concern."},
+          {"label": "critical", "description": "Direct raw poultry contact with ready-to-eat salad ingredients on same board."}
+        ],
+        "expected": 3
+      }
+    ]
+  },
+  {
+    "id": "retail_shelf_out_of_stock",
+    "title": "Retail grocery shelf out-of-stock audit",
+    "input": "Store associate aisle-audit photo of the cereal section during afternoon peak hours.",
+    "images": ["images/retail_shelf_oos.jpg"],
+    "questions": [
+      {
+        "id": "needs_restock",
+        "type": "boolean",
+        "instructions": "Do the eye-level shelves require urgent restocking due to empty facings?",
+        "true_description": "Substantial empty shelf space / missing products visible.",
+        "false_description": "Shelves are well-stocked with minimal gaps.",
+        "expected": true
+      },
+      {
+        "id": "shelf_status",
+        "type": "choice",
+        "instructions": "Classify the shelf inventory state for store ops.",
+        "choices": [
+          {"value": "fully_stocked", "description": "All shelves full and faced."},
+          {"value": "low_stock_monitor", "description": "Small gaps; add to overnight replenishment."},
+          {"value": "out_of_stock_urgent", "description": "Multiple eye-level shelves nearly bare; trigger immediate backroom restock."},
+          {"value": "shelf_damaged", "description": "Broken shelving hardware or spilled merchandise hazard."}
+        ],
+        "expected": "out_of_stock_urgent"
+      },
+      {
+        "id": "stockout_severity",
+        "type": "score",
+        "instructions": "Rate the stockout severity across this shelf bay.",
+        "levels": [
+          {"label": "full", "description": "90-100% stocked."},
+          {"label": "slight_gaps", "description": "70-89% stocked; isolated holes."},
+          {"label": "major_gaps", "description": "35-69% stocked; eye-level rows mostly empty."},
+          {"label": "empty", "description": "Entire bay wiped out (<35% stocked)."}
+        ],
+        "expected": 2
+      }
+    ]
+  }
+]

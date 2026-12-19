@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import base64
 import hashlib
+import mimetypes
 import time
+from pathlib import Path
 from typing import Any, Protocol
 
 from .models import CaseResult, NormalizedAnswer, QuestionSpec, TestCase
@@ -12,6 +15,73 @@ class DecisionProvider(Protocol):
     model: str
 
     def evaluate_case(self, case: TestCase) -> CaseResult: ...
+
+
+def encode_image(path: Path) -> tuple[str, str]:
+    """Read an image file and return (mime_type, base64_utf8)."""
+    if not path.exists():
+        raise FileNotFoundError(f"Image file not found: {path}")
+    mime, _ = mimetypes.guess_type(str(path))
+    if not mime or not mime.startswith("image/"):
+        mime = "image/jpeg"
+    data = base64.b64encode(path.read_bytes()).decode("ascii")
+    return mime, data
+
+
+def build_gemini_input(
+    case: TestCase,
+    image_resolution: str | None = None,
+) -> str | list[dict[str, Any]]:
+    """Build Gemini Decisions API `input` (str for text-only, content list for multimodal)."""
+    img_paths = case.resolved_images()
+    if not img_paths:
+        return case.input
+
+    parts: list[dict[str, Any]] = []
+    if case.input.strip():
+        parts.append({"type": "text", "text": case.input})
+    for img_path in img_paths:
+        mime, b64 = encode_image(img_path)
+        img_part: dict[str, Any] = {
+            "type": "image",
+            "data": b64,
+            "mime_type": mime,
+        }
+        if image_resolution:
+            img_part["resolution"] = image_resolution
+        parts.append(img_part)
+    return parts
+
+
+def build_openai_input(
+    case: TestCase,
+    image_detail: str | None = None,
+) -> str | list[dict[str, Any]]:
+    """Build OpenAI Decisions API `input` (str for text-only, user message list for multimodal)."""
+    img_paths = case.resolved_images()
+    if not img_paths:
+        return case.input
+
+    content: list[dict[str, Any]] = []
+    if case.input.strip():
+        content.append({"type": "input_text", "text": case.input})
+    for img_path in img_paths:
+        mime, b64 = encode_image(img_path)
+        img_part: dict[str, Any] = {
+            "type": "input_image",
+            "image_url": f"data:{mime};base64,{b64}",
+        }
+        if image_detail:
+            img_part["detail"] = image_detail
+        content.append(img_part)
+
+    return [
+        {
+            "type": "message",
+            "role": "user",
+            "content": content,
+        }
+    ]
 
 
 def build_gemini_questions(questions: list[QuestionSpec]) -> dict[str, dict[str, Any]]:
@@ -193,10 +263,16 @@ def normalize_openai_answer(q: QuestionSpec, raw_answer: Any) -> NormalizedAnswe
 class GeminiDecisionProvider:
     name = "gemini"
 
-    def __init__(self, api_key: str, model: str = "gemini-decision-2") -> None:
+    def __init__(
+        self,
+        api_key: str,
+        model: str = "gemini-decision-2",
+        image_resolution: str | None = None,
+    ) -> None:
         from google import genai
 
         self.model = model
+        self.image_resolution = image_resolution
         self._client = genai.Client(
             api_key=api_key,
             http_options={"api_version": "v1beta"},
@@ -206,9 +282,10 @@ class GeminiDecisionProvider:
         q_payload = build_gemini_questions(case.questions)
         t0 = time.perf_counter()
         try:
+            in_payload = build_gemini_input(case, image_resolution=self.image_resolution)
             response = self._client.decisions.create(
                 model=self.model,
-                input=case.input,
+                input=in_payload,
                 questions=q_payload,
             )
             latency_ms = (time.perf_counter() - t0) * 1000.0
@@ -247,19 +324,26 @@ class GeminiDecisionProvider:
 class OpenAIDecisionProvider:
     name = "openai"
 
-    def __init__(self, api_key: str, model: str = "gpt-6-luna") -> None:
+    def __init__(
+        self,
+        api_key: str,
+        model: str = "gpt-6-luna",
+        image_detail: str | None = None,
+    ) -> None:
         from openai import OpenAI
 
         self.model = model
+        self.image_detail = image_detail
         self._client = OpenAI(api_key=api_key)
 
     def evaluate_case(self, case: TestCase) -> CaseResult:
         q_payload = build_openai_questions(case.questions)
         t0 = time.perf_counter()
         try:
+            in_payload = build_openai_input(case, image_detail=self.image_detail)
             response = self._client.decisions.create(
                 model=self.model,
-                input=case.input,
+                input=in_payload,
                 questions=q_payload,
             )
             latency_ms = (time.perf_counter() - t0) * 1000.0
@@ -309,13 +393,15 @@ class MockDecisionProvider:
         self.model = f"{model} (dry-run)"
 
     def evaluate_case(self, case: TestCase) -> CaseResult:
-        # Validate real payload translation even in dry-run mode.
+        # Validate real payload and image encoding even in dry-run mode.
         if self.name == "gemini":
+            build_gemini_input(case)
             build_gemini_questions(case.questions)
-            base_latency = 132.0
+            base_latency = 165.0 if case.images else 132.0
         else:
+            build_openai_input(case)
             build_openai_questions(case.questions)
-            base_latency = 205.0
+            base_latency = 245.0 if case.images else 205.0
 
         digest = int(hashlib.sha256(f"{self.name}:{case.id}".encode()).hexdigest()[:8], 16)
         jitter = (digest % 25) - 10
@@ -325,7 +411,6 @@ class MockDecisionProvider:
             q_seed = (digest >> (idx * 4)) & 0xF
             if q.type == "boolean":
                 expected_bool = bool(q.expected) if q.expected is not None else True
-                # Simulate slight calibration differences between providers.
                 if self.name == "gemini":
                     prob = 0.94 - (q_seed * 0.004) if expected_bool else 0.05 + (q_seed * 0.004)
                 else:
@@ -364,8 +449,9 @@ class MockDecisionProvider:
                     confidence=0.90 if self.name == "gemini" else 0.81,
                 )
 
-        est_tokens = max(80, len(case.input.split()) * 2 + len(case.questions) * 35)
-        cached = int(est_tokens * 0.4) if self.name == "openai" else 0
+        img_tokens = len(case.images) * (560 if self.name == "gemini" else 900)
+        est_tokens = max(80, len(case.input.split()) * 2 + len(case.questions) * 35 + img_tokens)
+        cached = int(est_tokens * 0.25) if self.name == "openai" and not case.images else 0
 
         return CaseResult(
             provider=self.name,

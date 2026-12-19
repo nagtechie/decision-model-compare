@@ -10,13 +10,16 @@ from decision_model_compare.cli import main
 from decision_model_compare.metrics import compute_provider_metrics
 from decision_model_compare.models import CaseResult, NormalizedAnswer, QuestionSpec, TestCase, load_dataset
 from decision_model_compare.providers import (
+    build_gemini_input,
     build_gemini_questions,
+    build_openai_input,
     build_openai_questions,
     normalize_gemini_answer,
     normalize_openai_answer,
 )
 
 SAMPLE_DATASET = Path(__file__).resolve().parent.parent / "datasets" / "sample_cases.json"
+IMAGE_DATASET = Path(__file__).resolve().parent.parent / "datasets" / "image_scenarios.json"
 
 
 def test_load_sample_dataset() -> None:
@@ -169,3 +172,33 @@ def test_cli_dry_run_and_save(tmp_path: Path) -> None:
     data = json.loads(out_file.read_text(encoding="utf-8"))
     assert set(data["summary"].keys()) == {"gemini", "openai"}
     assert len(data["cases"]) == 5
+
+
+def test_image_dataset_and_multimodal_inputs() -> None:
+    cases = load_dataset(IMAGE_DATASET)
+    assert len(cases) == 6
+    case = cases[0]
+    assert len(case.resolved_images()) == 1
+    assert case.resolved_images()[0].exists()
+
+    g_in = build_gemini_input(case, image_resolution="medium")
+    assert isinstance(g_in, list)
+    assert any(p.get("type") == "image" and p.get("resolution") == "medium" for p in g_in)
+
+    o_in = build_openai_input(case, image_detail="low")
+    assert isinstance(o_in, list)
+    assert o_in[0]["role"] == "user"
+    img_parts = [p for p in o_in[0]["content"] if p.get("type") == "input_image"]
+    assert len(img_parts) == 1
+    assert img_parts[0]["image_url"].startswith("data:image/jpeg;base64,")
+    assert img_parts[0]["detail"] == "low"
+
+
+def test_cli_image_dry_run_with_html_report(tmp_path: Path) -> None:
+    html_file = tmp_path / "visual.html"
+    code = main(["--dataset", str(IMAGE_DATASET), "--dry-run", "--html", str(html_file)])
+    assert code == 0
+    assert html_file.exists()
+    content = html_file.read_text(encoding="utf-8")
+    assert "data:image/jpeg;base64," in content
+    assert "delivery_damaged_package" in content

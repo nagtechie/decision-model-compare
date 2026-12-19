@@ -41,17 +41,34 @@ class TestCase:
     __test__ = False
     id: str
     title: str
-    input: str
-    questions: list[QuestionSpec]
+    input: str = ""
+    images: list[str] = field(default_factory=list)
+    questions: list[QuestionSpec] = field(default_factory=list)
+    base_dir: Path | None = None
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> TestCase:
+    def from_dict(cls, data: dict[str, Any], base_dir: Path | None = None) -> TestCase:
+        images = [str(p) for p in data.get("images", [])]
+        text_input = str(data.get("input", ""))
+        if not text_input and not images:
+            raise ValueError(f"Case {data.get('id')!r} must specify 'input' text and/or 'images'.")
         return cls(
             id=str(data["id"]),
             title=str(data.get("title", data["id"])),
-            input=str(data["input"]),
+            input=text_input,
+            images=images,
             questions=[QuestionSpec.from_dict(q) for q in data["questions"]],
+            base_dir=base_dir,
         )
+
+    def resolved_images(self) -> list[Path]:
+        resolved: list[Path] = []
+        for raw in self.images:
+            p = Path(raw)
+            if not p.is_absolute() and self.base_dir is not None:
+                p = (self.base_dir / p).resolve()
+            resolved.append(p)
+        return resolved
 
 
 @dataclass(slots=True)
@@ -123,7 +140,8 @@ class ProviderMetrics:
 
 
 def load_dataset(path: Path) -> list[TestCase]:
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    resolved_path = path.resolve()
+    raw = json.loads(resolved_path.read_text(encoding="utf-8"))
     if not isinstance(raw, list):
         raise ValueError(f"Dataset at {path} must be a JSON array of test cases.")
-    return [TestCase.from_dict(item) for item in raw]
+    return [TestCase.from_dict(item, base_dir=resolved_path.parent) for item in raw]

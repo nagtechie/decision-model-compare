@@ -34,17 +34,21 @@ OPENAI_API_KEY=your_openai_key_here
 
 ### 4. Run the live comparison
 ```bash
-# Auto-detects whichever keys are configured (runs one or both)
-uv run decision-model-compare
-
-# Save full JSON results (per-question probabilities, latency, tokens, cost)
+# Run the live comparison on text scenarios
 uv run decision-model-compare --save results/latest.json
+
+# Run the live comparison on 6 realistic image scenarios + generate visual HTML report
+uv run decision-model-compare \
+  --dataset datasets/image_scenarios.json \
+  --save results/image_latest.json \
+  --html results/image_report.html
 
 # Run only one provider or specific test cases
 uv run decision-model-compare --providers gemini
 uv run decision-model-compare --cases support_refund_defect ambiguous_edge_case
 
-# Override models (e.g., compare gemini-decision-1 vs gemini-decision-2)
+# Control image resolution/detail or override models
+uv run decision-model-compare --dataset datasets/image_scenarios.json --image-resolution medium --image-detail low
 uv run decision-model-compare --providers gemini --gemini-model gemini-decision-1
 ```
 

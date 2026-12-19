@@ -1,0 +1,24 @@
+[project]
+name = "decision-model-compare"
+version = "0.1.0"
+description = "Side-by-side benchmark harness comparing OpenAI Decisions API (gpt-6-luna) vs Gemini Decisions API (gemini-decision-2)"
+requires-python = ">=3.12"
+dependencies = [
+    "google-genai>=3.8.0",
+    "httpx>=0.29.0",
+    "openai>=3.74.1",
+    "python-dotenv>=1.2.4",
+    "rich>=15.0.0",
+]
+
+[project.scripts]
+decision-model-compare = "decision_model_compare:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

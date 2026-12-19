@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+wheels/
+
+# Environments & secrets
+.venv/
+.env
+.env.*
+!.env.example
+
+# Generated benchmark runs
+results/
